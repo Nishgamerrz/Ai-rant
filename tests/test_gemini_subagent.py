@@ -904,7 +904,7 @@ class NarrationSubAgentRequiredTests(unittest.TestCase):
 
     def test_the_structured_schema_requires_both_tasks_and_public_rationale(self):
         self.assertIn("minItems:2,maxItems:2", self.workflow)
-        self.assertIn('required:["narration","public_rationale","subagent_tasks"]', self.workflow)
+        self.assertIn('required:["public_rationale","narration","subagent_tasks"]', self.workflow)
         self.assertIn('id:{type:"string",enum:["t1","t2"]}', self.workflow)
         self.assertIn('kind:{type:"string",enum:["write","edit"]}', self.workflow)
         self.assertIn('topic:{type:"string",enum:["narration"]}', self.workflow)

@@ -97,6 +97,16 @@ class TokenBudgetTests(unittest.TestCase):
         self.assertIn("THINK BRIEFLY and PRIVATELY", workflow)
         self.assertIn("PUBLIC RATIONALE", workflow)
         self.assertIn("private chain-of-thought", workflow)
+        story_start = workflow.index("- name: Write a believable real-life story")
+        map_start = workflow.index("- name: Orchestrate and review the delegated map", story_start)
+        story = workflow[story_start:map_start]
+        rationale_field = story.index('properties:{public_rationale:{type:"string",maxLength:320}')
+        narration_field = story.index('narration:{type:"string",maxLength:12000}', rationale_field)
+        self.assertLess(rationale_field, narration_field,
+                        "the safe rationale should stream before the long narration")
+        self.assertIn('required:["public_rationale","narration","subagent_tasks"]', story)
+        self.assertIn("the first JSON field, before the narration and helper calls", story)
+        self.assertIn("as soon as it is complete", story)
 
 
 class _CutOffThenComplete(BaseHTTPRequestHandler):

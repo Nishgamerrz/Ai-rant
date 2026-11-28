@@ -119,11 +119,20 @@ jobs:
 
       # No `actions/setup-python` — runner already has 3.11, and that action adds its own Post step.
       - name: Set up Python (system)
+        id: python-runtime
         run: |
           python3 --version
           pip3 --version
           python --version || true
           which python && ls -la $(which python) || true
+          echo "cache_tag=$(python3 -c 'import sys; print(sys.implementation.cache_tag)')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore agent Python package cache
+        id: agent-python-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ steps.python-runtime.outputs.cache_tag }}-agent-${{ hashFiles('.github/requirements-agent.txt') }}
 
       - name: Resolve the requested model preset
         id: model-preset
@@ -137,11 +146,32 @@ jobs:
 
       - name: Install agent dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y curl jq zstd
-          python3 -m pip install --upgrade pip
-          python3 -m pip install --quiet --break-system-packages ddgs pillow reportlab pyyaml cryptography || python3 -m pip install --quiet ddgs pillow reportlab pyyaml cryptography || pip install --quiet ddgs pillow reportlab pyyaml cryptography
-          python3 -c "import PIL, yaml, reportlab, cryptography; print('deps ok')"
+          set -euo pipefail
+          missing_packages=()
+          for pair in curl:curl jq:jq zstd:zstd; do
+            command_name="${pair%%:*}"
+            package_name="${pair#*:}"
+            if ! command -v "$command_name" >/dev/null 2>&1; then
+              missing_packages+=("$package_name")
+            fi
+          done
+          if ((${#missing_packages[@]})); then
+            python3 tools/say.py plan "Installing only missing runner packages: ${missing_packages[*]}"
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "${missing_packages[@]}"
+          else
+            python3 tools/say.py success "curl, jq and zstd are already on the runner; skipped apt update."
+          fi
+          python3 -m pip install --quiet --disable-pip-version-check --no-input \
+            --break-system-packages -r .github/requirements-agent.txt
+          python3 -c "import PIL, yaml, reportlab, cryptography; print('agent dependencies ready')"
+
+      - name: Save agent Python package cache
+        if: success() && steps.agent-python-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.agent-python-cache.outputs.cache-primary-key }}
 
       - name: Reclaim disk for the selected model
         id: disk-space
@@ -159,8 +189,8 @@ jobs:
           AVAILABLE_GIB=$((AVAILABLE_KB / 1024 / 1024))
           python3 tools/say.py plan "Free: ${AVAILABLE_GIB} GiB"
 
-      # No cache restore/save — RDP has no cache steps and thus no Post cache steps.
-      # Ollama models are pulled fresh each run (like RDP pulls Tailscale each run).
+      # Cache only Python wheels above; never cache or substitute the selected Ollama model.
+      # The exact preset model is still pulled fresh on every agent run.
 
       - name: Download the selected AI model
         env:
