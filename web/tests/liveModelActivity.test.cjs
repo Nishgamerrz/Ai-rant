@@ -16,6 +16,7 @@ test("parses the model-authored public summary and a wrapped public answer", () 
   const parsed = parseLiveModelActivity(log);
   assert.equal(parsed.summary, "I’ll inspect the live parser and add the missing UI panel.");
   assert.equal(parsed.summaryKind, "rationale");
+  assert.equal(parsed.summaryLine, 2);
   assert.deepEqual(parsed.answers, [{
     label: "nish-agent r1/6",
     text: "I’ll update the chat view and preserve the safe public-output boundary. Then I’ll add regression tests for the live display.",
@@ -33,6 +34,7 @@ test("uses only the selected model’s allowlisted public status as the current 
   assert.equal(parsed.summary,
     "I’ve confirmed the parser path and am adding its regression test.");
   assert.equal(parsed.summaryKind, "status");
+  assert.equal(parsed.summaryLine, 2);
 });
 
 test("labels an explicitly streamed public rationale separately from progress status", () => {
@@ -41,6 +43,7 @@ test("labels an explicitly streamed public rationale separately from progress st
   );
   assert.equal(parsed.summary, "A short public explanation of the chosen approach.");
   assert.equal(parsed.summaryKind, "rationale");
+  assert.equal(parsed.summaryLine, 0);
 });
 
 test("updates a public summary and answer while their framed output is still arriving", () => {
@@ -71,7 +74,9 @@ test("filters hidden-reasoning markers, JSON wrappers, and redacts credentials",
     "│ [nish-agent r3/6] answer ▸ hidden chain-of-thought text",
     "└───────────────────────────────────────────────────────",
   ].join("\n");
-  assert.deepEqual(parseLiveModelActivity(unsafe), { summary: "", summaryKind: "", answers: [] });
+  assert.deepEqual(parseLiveModelActivity(unsafe), {
+    summary: "", summaryKind: "", summaryLine: -1, answers: [],
+  });
 
   const redacted = parseLiveModelActivity(
     "[agent progress] Inspecting request with Bearer abcdefghijklmnop123456",

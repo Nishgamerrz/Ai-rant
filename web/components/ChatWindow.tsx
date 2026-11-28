@@ -25,6 +25,8 @@ export function parseLiveLogTail(tail: string): { msgs: Msg[]; tools: any[]; mod
   const tools: any[] = [];
   const modelActivity = parseLiveModelActivity(tail);
   let modelSummary = modelActivity.summary;
+  let modelSummaryKind = modelActivity.summaryKind;
+  let modelSummaryLine = modelActivity.summaryLine;
   const lines = tail.split("\n");
   let buf = "";
   let inAnswer = false;
@@ -44,7 +46,7 @@ export function parseLiveLogTail(tail: string): { msgs: Msg[]; tools: any[]; mod
     streamedSubagent = null;
   };
 
-  for (const ln of lines) {
+  for (const [lineIndex, ln] of lines.entries()) {
     // GitHub Actions preserves ANSI escapes. Strip them before parsing the live
     // markers; only public helper output is present in the colored sub-agent stream.
     const plain = ln.replace(/\x1b\[[0-9;]*m/g, "");
@@ -107,6 +109,14 @@ export function parseLiveLogTail(tail: string): { msgs: Msg[]; tools: any[]; mod
       isModelStatus = true;
     } else if (safeModelProgress) {
       publicStatus = safeModelProgress;
+      isModelStatus = true;
+      // Safe phase updates may replace an older rationale, but never a newer
+      // model-authored status/rationale elsewhere in the live log tail.
+      if (lineIndex > modelSummaryLine) {
+        modelSummary = safeModelProgress;
+        modelSummaryKind = "status";
+        modelSummaryLine = lineIndex;
+      }
     } else if (quietModelProgress) {
       const label = safeActivityText(quietModelProgress[1]);
       const detail = safeActivityText(quietModelProgress[2]);
@@ -185,7 +195,7 @@ export function parseLiveLogTail(tail: string): { msgs: Msg[]; tools: any[]; mod
       time: new Date().toISOString(),
     });
   }
-  return { msgs, tools, modelSummary, modelSummaryKind: modelActivity.summaryKind };
+  return { msgs, tools, modelSummary, modelSummaryKind };
 }
 
 function mergeLiveMessages(persisted: Msg[], live: Msg[]): Msg[] {

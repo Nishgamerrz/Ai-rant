@@ -1,0 +1,7 @@
+# Python tools used by the Roblox short workflow and its full pre-model test suite.
+edge-tts
+mutagen
+ddgs
+reportlab
+pillow
+PyYAML

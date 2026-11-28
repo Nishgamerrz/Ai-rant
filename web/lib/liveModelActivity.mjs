@@ -29,11 +29,13 @@ function stripLogPrefix(line) {
 export function parseLiveModelActivity(logTail) {
   let summary = "";
   let summaryKind = "";
-  const updateSummary = (value, kind) => {
+  let summaryLine = -1;
+  const updateSummary = (value, kind, lineNumber) => {
     const candidate = safePublicText(value, 320);
     if (candidate) {
       summary = candidate;
       summaryKind = kind;
+      summaryLine = lineNumber;
     }
   };
   let inSummaryBox = false;
@@ -52,8 +54,9 @@ export function parseLiveModelActivity(logTail) {
     activeAnswer = null;
   };
 
-  for (const rawLine of String(logTail || "").split("\n")) {
-    const line = stripLogPrefix(rawLine);
+  const logLines = String(logTail || "").split("\n");
+  for (let lineNumber = 0; lineNumber < logLines.length; lineNumber += 1) {
+    const line = stripLogPrefix(logLines[lineNumber]);
     if (!line) continue;
 
     if (/MODEL REASONING\s*[—–-]\s*PUBLIC SUMMARY/i.test(line)) {
@@ -65,7 +68,7 @@ export function parseLiveModelActivity(logTail) {
 
     if (inSummaryBox) {
       if (/^\s*└/.test(line)) {
-        updateSummary(summaryLines.join(" "), "rationale");
+        updateSummary(summaryLines.join(" "), "rationale", lineNumber);
         inSummaryBox = false;
         summaryLines.length = 0;
         continue;
@@ -73,7 +76,7 @@ export function parseLiveModelActivity(logTail) {
       const framed = line.match(/^\s*│\s?(.*)$/);
       if (framed) {
         if (framed[1]) summaryLines.push(framed[1]);
-        updateSummary(summaryLines.join(" "), "rationale");
+        updateSummary(summaryLines.join(" "), "rationale", lineNumber);
         continue;
       }
       // A fresh console frame means the summary box ended without its final border.
@@ -118,15 +121,16 @@ export function parseLiveModelActivity(logTail) {
     const agentProgress = line.match(/\[agent progress\]\s*(.+)$/i);
     const publicField = body.match(/\b(public status|public rationale)\s*▸\s*(.+)$/i);
     if (agentProgress) {
-      updateSummary(agentProgress[1], "status");
+      updateSummary(agentProgress[1], "status", lineNumber);
     } else if (publicField) {
       updateSummary(publicField[2],
-        publicField[1].toLowerCase() === "public rationale" ? "rationale" : "status");
+        publicField[1].toLowerCase() === "public rationale" ? "rationale" : "status",
+        lineNumber);
     }
   }
 
   if (activeAnswer) publishAnswer(false);
-  if (inSummaryBox) updateSummary(summaryLines.join(" "), "rationale");
+  if (inSummaryBox) updateSummary(summaryLines.join(" "), "rationale", logLines.length - 1);
 
-  return { summary, summaryKind, answers: [...answers.values()] };
+  return { summary, summaryKind, summaryLine, answers: [...answers.values()] };
 }

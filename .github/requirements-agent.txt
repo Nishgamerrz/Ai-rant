@@ -1,0 +1,6 @@
+# Python tools used by the Nish Agent workflow.
+ddgs
+pillow
+reportlab
+PyYAML
+cryptography
