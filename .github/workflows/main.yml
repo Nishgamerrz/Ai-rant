@@ -701,6 +701,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Write a believable real-life story
+        id: story
         env:
           STORY_TOPIC: ${{ steps.refine.outputs.story_topic || inputs.story_topic }}
           VOICE_STYLE: ${{ inputs.voice_style || 'thin_male' }}
@@ -809,6 +810,13 @@ jobs:
           python tools/ai_memory.py --add-subagent story_subagent_results.json \
             --set-file narration=dist/narration.txt --write-system system_prompt.txt
           test -s dist/narration.txt
+
+      - name: Report safe narration-stage diagnostics
+        if: ${{ always() && steps.story.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          SELECTED_MODEL: ${{ steps.model-preset.outputs.selected_model }}
+        run: python tools/workflow_failure_report.py narration --duration-seconds "$DURATION_SECONDS"
 
       - name: Orchestrate and review the delegated map, camera, and model plan
         env:
