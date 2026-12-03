@@ -42,6 +42,7 @@ class WorkflowFailureReportTests(unittest.TestCase):
                 narration_path=narration,
                 selected_model="qwen3:8b",
                 duration_seconds="98",
+                activity_path=root / "activity.jsonl",
             )
 
         combined = "\n".join(rows) + issue
@@ -73,12 +74,43 @@ class WorkflowFailureReportTests(unittest.TestCase):
                 narration_path=root / "missing-narration.txt",
                 selected_model="qwen3:8b",
                 duration_seconds="98",
+                activity_path=root / "activity.jsonl",
             )
 
         combined = "\n".join(rows) + issue
         self.assertIn("0 generated tokens; 0 seconds", combined)
         self.assertIn("truncated=False", combined)
         self.assertNotIn("not-a-count", combined)
+
+    def test_narration_diagnostics_include_the_structured_selected_model_failure(self):
+        from workflow_failure_report import narration_report
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            activity = root / "ai_activity.jsonl"
+            events = [
+                {"type": "model_error", "stage": "ollama", "provider": "ollama",
+                 "label": "other stage", "status": "failed", "reason": "ignore this event"},
+                {"type": "model_error", "stage": "ollama", "provider": "ollama",
+                 "label": "story narration", "status": "failed",
+                 "reason": "selected model produced no answer after one same-model retry"},
+            ]
+            activity.write_text("\n".join(json.dumps(event) for event in events) + "\n",
+                                encoding="utf-8")
+            rows, issue = narration_report(
+                response_path=root / "missing-response.json",
+                creation_result_path=root / "missing-creation.json",
+                proofread_result_path=root / "missing-proofread.json",
+                narration_path=root / "missing-narration.txt",
+                selected_model="qwen3:4b",
+                duration_seconds="30",
+                activity_path=activity,
+            )
+
+        combined = "\n".join(rows) + issue
+        self.assertIn("Selected-model failure", combined)
+        self.assertIn("selected model produced no answer after one same-model retry", combined)
+        self.assertNotIn("ignore this event", combined)
 
     def test_narration_diagnostics_validate_using_the_run_duration(self):
         import workflow_failure_report
@@ -109,6 +141,7 @@ class WorkflowFailureReportTests(unittest.TestCase):
                     narration_path=root / "narration.txt",
                     selected_model="qwen3:8b",
                     duration_seconds="98",
+                    activity_path=root / "activity.jsonl",
                 )
 
         self.assertEqual(extract.call_args.args[-1], "98")
@@ -131,6 +164,7 @@ class WorkflowFailureReportTests(unittest.TestCase):
                 narration_path=root / "missing-narration.txt",
                 selected_model="qwen3:8b",
                 duration_seconds="98",
+                activity_path=root / "activity.jsonl",
             )
 
         combined = "\n".join(rows) + issue

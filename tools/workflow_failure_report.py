@@ -58,9 +58,31 @@ def _safe_count(value) -> int:
         return 0
 
 
+def _model_failure_reason(path: Path, label: str = "story narration") -> str:
+    """Read only the selected narration call's structured, safe failure reason."""
+    reason = ""
+    try:
+        with path.open(encoding="utf-8") as source:
+            for line in source:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (isinstance(event, dict) and event.get("type") == "model_error"
+                        and event.get("stage") == "ollama" and event.get("provider") == "ollama"
+                        and event.get("label") == label and event.get("status") == "failed"):
+                    candidate = event.get("reason")
+                    if isinstance(candidate, str) and candidate.strip():
+                        reason = candidate
+    except (OSError, UnicodeError):
+        return ""
+    return _safe_detail(reason, 360)
+
+
 def narration_report(*, response_path: Path, creation_result_path: Path,
                      proofread_result_path: Path, narration_path: Path,
-                     selected_model: str, duration_seconds: str) -> tuple[list[str], str]:
+                     selected_model: str, duration_seconds: str,
+                     activity_path: Path = Path("dist/ai_activity.jsonl")) -> tuple[list[str], str]:
     rows = [
         f"- **Selected local model:** {_safe_detail(selected_model or 'not reported', 120)}.",
         f"- **Video duration:** {_safe_detail(duration_seconds or 'not reported', 40)} seconds.",
@@ -70,7 +92,12 @@ def narration_report(*, response_path: Path, creation_result_path: Path,
     issue = ""
     if not isinstance(response, dict):
         rows.append("- **Local response:** no completed response JSON was saved.")
-        issue = "No completed selected-model response JSON was saved."
+        model_error = _model_failure_reason(activity_path)
+        if model_error:
+            rows.append(f"- **Selected-model failure:** {model_error}.")
+            issue = f"Selected local model failed: {model_error}."
+        else:
+            issue = "No completed selected-model response JSON was saved."
     else:
         rows.append(
             "- **Local response:** "
@@ -141,6 +168,7 @@ def main() -> int:
     parser.add_argument("--creation-result", type=Path, default=Path("story_creation_results.json"))
     parser.add_argument("--proofread-result", type=Path, default=Path("story_subagent_results.json"))
     parser.add_argument("--narration", type=Path, default=Path("dist/narration.txt"))
+    parser.add_argument("--activity", type=Path, default=Path("dist/ai_activity.jsonl"))
     parser.add_argument("--selected-model", default=os.environ.get("SELECTED_MODEL", ""))
     parser.add_argument("--duration-seconds", default=os.environ.get("DURATION_SECONDS", ""))
     args = parser.parse_args()
@@ -152,6 +180,7 @@ def main() -> int:
         narration_path=args.narration,
         selected_model=args.selected_model,
         duration_seconds=args.duration_seconds,
+        activity_path=args.activity,
     )
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
