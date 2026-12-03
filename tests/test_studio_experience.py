@@ -265,8 +265,8 @@ class StudioExperienceTests(unittest.TestCase):
 
     def test_slow_models_get_a_larger_request_budget(self):
         workflow = (ROOT / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
-        # Story calls take preset-specific idle budgets from the shared manifest;
-        # map orchestration/review have separate hard wall-clock caps.
+        # Story calls use preset-specific idle budgets; orchestration uses that
+        # same selected-preset budget as a hard cap, while review remains short.
         presets = json.loads((ROOT / "web/lib/model_presets.json").read_text(encoding="utf-8"))["presets"]
         self.assertEqual(presets["smart_11b"]["timeout_seconds"], 9000)
         self.assertEqual(presets["hard"]["timeout_seconds"], 5400)
@@ -275,7 +275,7 @@ class StudioExperienceTests(unittest.TestCase):
         self.assertIn('echo "AI_TIMEOUT=$AI_TIMEOUT" >> "$GITHUB_ENV"', workflow)
         self.assertEqual(workflow.count('--timeout "${AI_TIMEOUT:-900}"'), 1)
         self.assertNotIn("narration repair", workflow)
-        self.assertIn("--max-seconds 1200", workflow)
+        self.assertIn('--max-seconds "${AI_TIMEOUT:-900}"', workflow)
         self.assertIn("--max-seconds 300", workflow)
         self.assertNotIn("NARRATION_MAX", workflow)
 

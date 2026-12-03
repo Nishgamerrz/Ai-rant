@@ -802,7 +802,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_local_map_calls_have_hard_deadlines_and_never_switch_models(self) -> None:
         self.assertIn("--stall-seconds 600", self.step)
-        self.assertIn("--max-seconds 1200", self.step)
+        self.assertIn('--max-seconds "${AI_TIMEOUT:-900}"', self.step)
         self.assertIn("--max-seconds 300", self.step)
         self.assertIn('"$AI_MODEL"', self.step)
         self.assertIn("No other local model was tried", self.step)

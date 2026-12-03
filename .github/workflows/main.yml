@@ -528,8 +528,10 @@ jobs:
           python tools/say.py success "Selected preset $MODEL_PRESET_LABEL ($MODEL_QUALITY) -> Ollama model $SELECTED_MODEL; the same model is used for every local call."
           echo "AI_MODEL=$SELECTED_MODEL" >> "$GITHUB_ENV"
           echo "OLLAMA_THINKING=$MODEL_THINKING" >> "$GITHUB_ENV"
-          # General narration calls retain the manifest-selected idle timeout; map
-          # orchestration and review use separate hard wall-clock budgets.
+          # General narration calls retain the manifest-selected idle timeout.
+          # The compact map-orchestration call uses that same preset budget as its
+          # hard wall-clock ceiling, instead of cutting slower selected models off
+          # at an unrelated fixed 20-minute limit. The acceptance review stays short.
           # The local model emits only a compact orchestration brief and a short
           # review. The delegated text sub-agent creates the map, cameras and models.
           MAP_ORCHESTRATION_TOKENS=1200
@@ -932,7 +934,7 @@ jobs:
           ORCHESTRATION_STATUS=0
           python tools/ollama_stream.py --request map_orchestration_request.json \
             --output map_orchestration_response.json --label "map orchestration" \
-            --timeout 600 --stall-seconds 600 --max-seconds 1200 || ORCHESTRATION_STATUS=$?
+            --timeout 600 --stall-seconds 600 --max-seconds "${AI_TIMEOUT:-900}" || ORCHESTRATION_STATUS=$?
           if [ "$ORCHESTRATION_STATUS" -ne 0 ]; then
             ORCHESTRATION_HANDOFF=1
             ORCHESTRATION_FAILURE_REASON="selected local model orchestration did not return a usable first response (ollama_stream exit status ${ORCHESTRATION_STATUS})"
